@@ -6,11 +6,17 @@ on:
         description: job file name in jobs/
         required: true
       model:
-        default: Qwen/Qwen3-TTS-12Hz-0.6B-Base
+        default: Qwen/Qwen3-TTS-12Hz-1.7B-Base
+      shards:
+        default: '6'
 jobs:
   run:
     runs-on: ubuntu-latest
     timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -28,10 +34,10 @@ jobs:
         run: |
           mkdir in && openssl enc -d -aes-256-cbc -pbkdf2 -pass env:K -in "jobs/${{ inputs.job }}" | tar -xz -C in
       - name: synth
-        env: {MODEL: '${{ inputs.model }}'}
+        env: {MODEL: '${{ inputs.model }}', SHARD: '${{ matrix.shard }}', NSHARDS: '${{ inputs.shards }}'}
         run: python synth.py in out
       - name: encrypt
         env: {K: '${{ secrets.TTS_KEY }}'}
         run: tar -cz -C out . | openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:K -out result.enc
       - uses: actions/upload-artifact@v4
-        with: {name: result, path: result.enc, retention-days: 3}
+        with: {name: 'result-${{ matrix.shard }}', path: result.enc, retention-days: 3}

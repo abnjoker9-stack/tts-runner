@@ -7,6 +7,8 @@ on:
         required: true
       model:
         default: Qwen/Qwen3-TTS-12Hz-1.7B-Base
+      script:
+        default: synth.py
       shards:
         default: '6'
 jobs:
@@ -35,7 +37,7 @@ jobs:
           mkdir in && openssl enc -d -aes-256-cbc -pbkdf2 -pass env:K -in "jobs/${{ inputs.job }}" | tar -xz -C in
       - name: synth
         env: {MODEL: '${{ inputs.model }}', SHARD: '${{ matrix.shard }}', NSHARDS: '${{ inputs.shards }}'}
-        run: python synth.py in out
+        run: python ${{ inputs.script }} in out
       - name: encrypt
         env: {K: '${{ secrets.TTS_KEY }}'}
         run: tar -cz -C out . | openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:K -out result.enc

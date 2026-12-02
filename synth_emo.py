@@ -14,7 +14,7 @@ w, sr = sf.read(f"{i}/{job['ref_audio']}"); w = w.astype(np.float32)
 emb = m.model.extract_speaker_embedding(w, sr).detach().clone()
 items = m.create_voice_clone_prompt(ref_audio=f"{i}/{job['ref_audio']}", ref_text=job["ref_text"])
 orig = m.model.generate
-for ln in lines:
+for ln in (lines if "A" in job.get("modes", ["A", "B"]) else []):
     m.model.generate = lambda *a, _ins=instr_ids(m, ln["instruct"]), **k: orig(*a, instruct_ids=_ins, **k)
     t = time.time(); wav, s = m.generate_voice_clone(text=ln["text"], language="English", voice_clone_prompt=items)
     sf.write(f"{o}/A_{ln['id']}.wav", wav[0], s); log["lines"].append({"m": "A", "id": ln["id"], "gen_s": round(time.time()-t, 1)}); print(log["lines"][-1], flush=True)

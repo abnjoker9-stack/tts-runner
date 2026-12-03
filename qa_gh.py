@@ -39,11 +39,15 @@ base = WhisperModel("base.en", device="cpu", compute_type="int8"); small = []
 FILL = {"mhm", "um", "uh", "hmm", "mm", "ah", "oh"}
 def run(model, a16, Rf):
     segs, _ = model.transcribe(a16, language="en", beam_size=5, word_timestamps=True, condition_on_previous_text=False)
-    W = [(t, w.probability, w.end - w.start) for s in segs for w in s.words for t in norm(w.word)]
+    W = [(t, w.probability, w.end - w.start, w.start, w.end) for s in segs for w in s.words for t in norm(w.word)]
     H = [t for t, *_ in W]
     oc = difflib.SequenceMatcher(None, Rf, H, autojunk=False).get_opcodes(); keep = [True] * len(H); ign = []
+    pk = max(1e-6, float(np.abs(a16).max()))
+    def quiet(j):   # whisper word placed over silence (< -40 dB re peak) = decoder hallucination
+        s0, s1 = int(W[j][3] * 16000), int(max(W[j][4], W[j][3] + 0.05) * 16000); x = a16[s0:s1]
+        return len(x) == 0 or 20 * np.log10(np.sqrt(np.mean(x ** 2)) / pk + 1e-9) < -40
     for op, i1, i2, j1, j2 in oc:
-        if op == "insert" and all(W[j][1] < 0.3 and W[j][2] < 0.2 for j in range(j1, j2)):
+        if op == "insert" and all((W[j][1] < 0.3 and W[j][2] < 0.2) or quiet(j) for j in range(j1, j2)):
             for j in range(j1, j2): keep[j] = False
             ign.append(" ".join(H[j1:j2]))
     H2 = [h for h, k in zip(H, keep) if k]

@@ -4,7 +4,7 @@ subprocess.run([sys.executable, "-m", "pip", "install", "-q", "faster-whisper", 
 i, o = sys.argv[1], sys.argv[2]; os.makedirs(o, exist_ok=True)
 os.environ["EP_DIR"] = i; sys.path.insert(0, i)
 K, N = int(os.environ.get("SHARD", 0)), int(os.environ.get("NSHARDS", 1))
-files = [f for n, f in enumerate(sorted(glob.glob(f"{i}/clips/*.wav"))) if n % N == K]
+files = [f for n, f in enumerate(sorted(glob.glob(f"{i}/clips/*.wav") + glob.glob(f"{i}/clips/*.flac"))) if n % N == K]
 if not files: sys.exit(0)
 import torch, numpy as np, soundfile as sf, librosa
 torch.set_num_threads(os.cpu_count())
@@ -29,7 +29,7 @@ def load(p):
     if a.ndim > 1: a = a.mean(1)
     return librosa.resample(a, orig_sr=sr, target_sr=24000) if sr != 24000 else a
 R = emb(load(f"{i}/ref.wav")); sims = {}
-for p in files: sims[os.path.basename(p)[:-4]] = round(float((emb(load(p)) * R).sum()), 4)
+for p in files: sims[os.path.splitext(os.path.basename(p))[0]] = round(float((emb(load(p)) * R).sum()), 4)
 json.dump(sims, open(f"{o}/sims_{K}.json", "w"))
 # whisper judge (same logic as asr_judge.py)
 import difflib
@@ -55,7 +55,7 @@ def run(model, a16, Rf):
     return {"ok": H2 == Rf, "diff": diff, "ignored": ign, "tail": tail, "repeat": rep, "filler": fil, "text": " ".join(H)}
 J = {}
 for p in files:
-    k = os.path.basename(p)[:-4]
+    k = os.path.splitext(os.path.basename(p))[0]
     if k.startswith("CAL"): continue
     Rf = norm(SCRIPT[int(k.split("__")[1])]); a16 = librosa.resample(load(p), orig_sr=24000, target_sr=16000)
     r = run(base, a16, Rf); r["by"] = "base.en"
